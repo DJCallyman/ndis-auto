@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """Phase 0.3 — Preflight CSV filter.
 
-Reads /Users/djcal/GIT/NDIS/invoices.csv, applies the NDIS 2-year filter,
-merges the 9-Mar-2026 ESA Speech same-day pair into one row, and writes
-output/claims_to_submit.csv with 11 columns and 46 data rows.
+Reads `invoices.csv` from the project root, applies the NDIS 2-year
+filter, maps providers via `auth.config.PROVIDERS`, and writes
+`output/claims_to_submit.csv` ready for submission.
 
 Per user decision 2026-06-10:
     - Source CSV: invoices.csv (NOT a Merged_NDIS_claim.csv)
     - PDFs are not required (upload step is skipped)
-    - Description format: "{Service Type} - {Provider}"
-    - PPSC provider short form: "Penrith Physiotherapy"
+    - Description format: "{Service Type} - {Practitioner}"
     - Cancellation sub-reason: "No show due to health reason"
 
 Output: output/claims_to_submit.csv
@@ -17,28 +16,27 @@ Stdout: human-readable summary (verified by user before sign-off Gate 0).
 """
 from __future__ import annotations
 
+import os
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from pathlib import Path
 
 import pandas as pd
 
-from auth.config import PROVIDERS
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from auth.config import PROVIDERS  # noqa: E402
 
 # --- Paths -------------------------------------------------------------------
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-WORKSPACE_ROOT = PROJECT_ROOT.parent
-SOURCE_CSV = WORKSPACE_ROOT / "invoices.csv"
+SOURCE_CSV = PROJECT_ROOT / "invoices.csv"
 OUTPUT_CSV = PROJECT_ROOT / "output" / "claims_to_submit.csv"
 
 # --- Constants ---------------------------------------------------------------
 
-CUTOFF_DATE = date(2024, 6, 10)  # NDIS 2-year rule (today is 2026-06-10)
-MERGE_DATE = date(2026, 3, 9)     # Same-day pair date
-MERGE_INVOICES = ("INV-000367388", "INV-000368333")
-MERGE_DESCRIPTION = "Speech Pathology - Early Start Australia"
-
+# NDIS 2-year rule: invoices older than 2 years from today are excluded.
+# The cutoff is computed at runtime from today's date.
 SUPPORT_CATEGORY = "CB Daily Activity(58952066)"
 
 # Cancellation sub-reason used for every cancellation row (per user decision)
@@ -81,66 +79,26 @@ def to_au_date(d: date) -> str:
 
 
 def main() -> int:
-    if not SOURCE_CSV.exists():
-        print(f"ERROR: source CSV not found at {SOURCE_CSV}", file=sys.stderr)
+    # Allow overriding the source CSV path via env var or CLI flag.
+    source_csv = Path(os.environ.get("SOURCE_CSV", str(SOURCE_CSV)))
+    if not source_csv.exists():
+        print(f"ERROR: source CSV not found at {source_csv}", file=sys.stderr)
         return 2
 
-    df = pd.read_csv(SOURCE_CSV)
-    print(f"Loaded {len(df)} rows from {SOURCE_CSV.name}")
+    df = pd.read_csv(source_csv)
+    print(f"Loaded {len(df)} rows from {source_csv.name}")
 
     # Parse dates
     df["Session Date"] = df["Session Date"].apply(parse_iso_date)
 
-    # NDIS 2-year filter
+    # NDIS 2-year filter (cutoff = today minus 2 years)
+    today = date.today()
+    cutoff_date = date(today.year - 2, today.month, today.day)
     pre = len(df)
-    df = df[df["Session Date"] >= CUTOFF_DATE].copy()
+    df = df[df["Session Date"] >= cutoff_date].copy()
     dropped_age = pre - len(df)
-    print(f"After 2-year filter (>= {CUTOFF_DATE.isoformat()}): {len(df)} rows "
+    print(f"After 2-year filter (>= {cutoff_date.isoformat()}): {len(df)} rows "
           f"({dropped_age} dropped)")
-
-    # Identify the same-day pair to merge
-    pair_mask = (
-        (df["Session Date"] == MERGE_DATE)
-        & (df["Service Type"] == "Speech Pathology")
-        & (df["Provider"] == "Early Start Australia")
-        & (df["Invoice Number"].isin(MERGE_INVOICES))
-    )
-    pair = df[pair_mask]
-    if len(pair) != 2:
-        print(
-            f"ERROR: expected exactly 2 rows for the 9-Mar-2026 same-day pair, "
-            f"found {len(pair)}. Aborting.",
-            file=sys.stderr,
-        )
-        return 3
-    pair_sum = pair["Amount (AUD)"].str.replace("$", "", regex=False).astype(float).sum()
-    expected_sum = 290.99
-    if abs(pair_sum - expected_sum) > 0.005:
-        print(
-            f"ERROR: same-day pair sums to ${pair_sum:.2f}, expected "
-            f"${expected_sum:.2f}. Update the merge amount in preflight.py.",
-            file=sys.stderr,
-        )
-        return 4
-
-    # Build the merged row (drop the two originals, append one synthetic row)
-    df = df[~pair_mask].copy()
-
-    merged_row = {
-        "Session Date": MERGE_DATE,
-        "Service Type": "Speech Pathology",
-        "Provider": "Early Start Australia",
-        "Practitioner": "Myra Khan",
-        "Invoice Number": f"{MERGE_INVOICES[0]}/{MERGE_INVOICES[1]}",
-        "Service Code": "",
-        "Amount (AUD)": "$290.99",
-        "Invoice Date": MERGE_DATE.isoformat(),
-        "Payment/Receipt Date": "",
-        "Status": "Paid",
-        "Cancellation?": "No",
-    }
-    df = pd.concat([df, pd.DataFrame([merged_row])], ignore_index=True)
-    print(f"After 9-Mar-2026 merge: {len(df)} rows (1 merged pair)")
 
     # Apply provider mapping + cancellation flags
     rows = []
@@ -158,16 +116,10 @@ def main() -> int:
             "Amount (AUD)": f"{amount:.2f}",
             "Service Type": r["Service Type"],
             "is_cancellation": bool(is_cancellation),
-            "merged_pair": r["Invoice Number"] == merged_row["Invoice Number"],
             "claim_type": claim_type,
             "provider": portal_provider,
             "abn": abn,
             "practitioner": practitioner,
-            "original_row_ids": (
-                ",".join(MERGE_INVOICES)
-                if r["Invoice Number"] == merged_row["Invoice Number"]
-                else ""
-            ),
         })
 
     out = pd.DataFrame(rows, columns=[
@@ -177,12 +129,10 @@ def main() -> int:
         "Amount (AUD)",
         "Service Type",
         "is_cancellation",
-        "merged_pair",
         "claim_type",
         "provider",
         "abn",
         "practitioner",
-        "original_row_ids",
     ])
 
     # Sort by Service Date (oldest first) for predictable run order
@@ -193,8 +143,6 @@ def main() -> int:
     out.to_csv(OUTPUT_CSV, index=False)
 
     # --- Summary ------------------------------------------------------------
-    cancellations = out[out["is_cancellation"] == True]  # noqa: E712
-    merged = out[out["merged_pair"] == True]  # noqa: E712
     total = out["Amount (AUD)"].astype(float).sum()
     direct = out[out["claim_type"] == "Direct service"]
     canc = out[out["claim_type"] == "Cancellation Charges"]
@@ -204,11 +152,10 @@ def main() -> int:
     print("PREFLIGHT SUMMARY")
     print("=" * 60)
     print(f"Source rows         : {pre}")
-    print(f"After 2-yr filter   : {len(df) + 1}  (1 row pre-merge)")
+    print(f"After 2-yr filter   : {len(out)}")
     print(f"Rows to submit      : {len(out)}")
     print(f"  Direct service    : {len(direct)}  (${direct['Amount (AUD)'].astype(float).sum():.2f})")
     print(f"  Cancellations     : {len(canc)}  (${canc['Amount (AUD)'].astype(float).sum():.2f})")
-    print(f"Merged pairs        : {len(merged)}  ({','.join(MERGE_INVOICES)} -> $290.99)")
     print(f"Drops               : {dropped_age}")
     print(f"TOTAL to claim      : ${total:.2f}")
     print(f"Output              : {OUTPUT_CSV}")

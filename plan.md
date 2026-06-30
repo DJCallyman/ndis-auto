@@ -48,7 +48,6 @@ The complete field list is documented in `claim-fields.md`. The summary:
 | Cancellation fees (paid) | Include. Claim Type = "Cancellation Charges", Reason = "No show due to health reason" |
 | Unpaid cancellations | Include. Same cancellation flag |
 | Unpaid sessions (non-cancellation) | Include. Claim Type = "Direct service" |
-| Same-day pair (two invoices on same date, same provider) | **Combine** into ONE submission, ONE line, sum of amounts, description = "{Service Type} - {Provider}" |
 | Pre-2-year-old (any date > 2 years before today) | Exclude (NDIS 2-year rule) |
 
 ---
@@ -62,14 +61,13 @@ The complete field list is documented in `claim-fields.md`. The summary:
 **Step 1:** Write a script that:
 - Reads `invoices.csv` (gitignored, in project root)
 - Drops any row where the date is > 2 years old (NDIS 2-year limit)
-- For same-day pairs (two invoices on same date, same provider): **merge into one synthetic row** with the combined amount. Mark with `merged_pair=True` and `original_row_ids` listing the two source invoice numbers.
 - For each kept row, add flag columns:
   - `is_cancellation`: True for cancellation rows. False otherwise.
   - `provider`: portal provider name from `auth.config.PROVIDERS`
   - `abn`: matching ABN from `auth.config.PROVIDERS`
   - `claim_type`: "Direct service" / "Cancellation Charges" / "Non Face-to-Face Services" by row class
-- Outputs `claims_to_submit.csv` with columns: `Source File, Invoice Number, Service Date, Amount (AUD), Service Type, is_cancellation, merged_pair, claim_type, provider, abn, practitioner, original_row_ids`
-- Reports a summary: "Found N claims. Y cancellations, Z merged pairs, 0 drops, total $X.XX"
+- Outputs `claims_to_submit.csv` with columns: `Source File, Invoice Number, Service Date, Amount (AUD), Service Type, is_cancellation, claim_type, provider, abn, practitioner`
+- Reports a summary: "Found N claims. Y cancellations, 0 drops, total $X.XX"
 
 **Step 2:** Run it. Manually verify the output count. Show the user the summary.
 
@@ -284,8 +282,6 @@ The complete field list is documented in `claim-fields.md`. The summary:
 - Reads `state/submissions.json` to find what's already submitted
 - For each remaining row in `claims_to_submit.csv`:
   - Pre-check: is this row's invoice in the already-submitted set? Skip if so (idempotency).
-  - Special case: merged pair rows have `original_row_ids` with two invoice numbers — both must be marked done in state.
-  - Calls `fill_form.fill_form(page, row)`
   - Clicks Submit
   - Waits a configurable delay (default 45 seconds)
   - Verifies the submission

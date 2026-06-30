@@ -9,7 +9,7 @@ Reports PASS / FAIL and saves a screenshot.
 
 Usage:
     python scripts/verify_submission.py
-    python scripts/verify_submission.py --invoice INV11P-013404
+    python scripts/verify_submission.py --invoice <INVOICE_NUMBER>
 """
 from __future__ import annotations
 

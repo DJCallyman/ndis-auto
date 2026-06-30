@@ -9,8 +9,7 @@ The bulk-run script (`scripts/bulk_run.py`) reuses `submit_one_in_session`
 below to submit many rows in one session.
 
 Usage:
-    python scripts/submit_one.py --row INV11P-013404
-    python scripts/submit_one.py --row INV-000367388/INV-000368333
+    python scripts/submit_one.py --row <INVOICE_NUMBER>
 """
 from __future__ import annotations
 
@@ -160,20 +159,8 @@ def submit_one_in_session(page: Page, row: dict, *, require_return: bool = True)
 
 # --- State update ------------------------------------------------------------
 
-def clean_original_row_ids(value) -> str:
-    """Normalise original_row_ids to a plain string.
-
-    pandas serialises empty cells as float NaN, which is truthy and
-    str()s to "nan" — this previously poisoned state with a "nan" key.
-    """
-    s = "" if value is None else str(value).strip()
-    if s.lower() in {"", "nan", "none"}:
-        return ""
-    return s
-
-
 def record_submission(state: dict, row: dict, payment_id: str, confirmation_url: str) -> dict:
-    """Append the row to state and (if merged) mark the originals too."""
+    """Append the row to state."""
     inv = row["Invoice Number"]
     state[inv] = {
         "submitted_at": datetime.now(timezone.utc).isoformat(),
@@ -182,15 +169,9 @@ def record_submission(state: dict, row: dict, payment_id: str, confirmation_url:
         "description": f"{row['Service Type']} - {row['practitioner']}",
         "claim_type": row["claim_type"],
         "is_cancellation": bool(row["is_cancellation"]),
-        "merged_pair": bool(row["merged_pair"]),
-        "original_row_ids": clean_original_row_ids(row.get("original_row_ids")),
         "payment_request_id": payment_id,
         "confirmation_url": confirmation_url,
     }
-    for orig in clean_original_row_ids(row.get("original_row_ids")).split(","):
-        orig = orig.strip()
-        if orig and orig not in state:
-            state[orig] = state[inv]
     return state
 
 

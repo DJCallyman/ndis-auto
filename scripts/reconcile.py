@@ -7,7 +7,7 @@ Output columns:
     Invoice Number, Expected Amount, Submitted Amount, Portal Status, Match/Mismatch
 
 Match logic per row:
-    - If invoice (or its original_row_ids) is in state/submissions.json →
+    - If invoice is in state/submissions.json →
       submitted_amount = state[...]["amount_aud"], portal_status = "Submitted"
     - Else → "Not in state"
     - If the live "View Payment Requests" page also contains the invoice
@@ -53,9 +53,9 @@ def live_portal_invoices(page) -> set[str]:
     page.wait_for_load_state("domcontentloaded")
     page.wait_for_timeout(1_500)
     body = page.inner_text("body", timeout=5_000)
-    # Match anything starting with INV- or INV11P- (and the merged composite)
+    # Match anything starting with INV- or INV11P-
     import re
-    pattern = re.compile(r"(INV(?:\d+P)?-\d+(?:/INV(?:\d+P)?-\d+)?)")
+    pattern = re.compile(r"(INV(?:\d+P)?-\d+)")
     return set(pattern.findall(body))
 
 
@@ -88,18 +88,9 @@ def main() -> int:
     for _, r in df.iterrows():
         inv = r["Invoice Number"]
         expected_amt = r["Amount (AUD)"]
-        merged = bool(r["merged_pair"])
-        original_ids = [s.strip() for s in str(r.get("original_row_ids", "")).split(",") if s.strip()]
 
-        # Is this row (or any of its originals) in state?
-        submitted = None
-        if inv in state:
-            submitted = state[inv]
-        else:
-            for orig in original_ids:
-                if orig in state:
-                    submitted = state[orig]
-                    break
+        # Is this row in state?
+        submitted = state.get(inv)
 
         if submitted is None:
             portal_status = "Not in state"
@@ -108,8 +99,7 @@ def main() -> int:
         else:
             submitted_amt = submitted.get("amount_aud", "")
             portal_status = "Submitted"
-            in_portal = inv in portal_visible or any(o in portal_visible for o in original_ids)
-            if in_portal:
+            if inv in portal_visible:
                 portal_status += " (visible in portal)"
             match = "MATCH" if str(submitted_amt) == str(expected_amt) else "AMOUNT_MISMATCH"
 
@@ -120,7 +110,6 @@ def main() -> int:
             "Provider": r["provider"],
             "Claim Type": r["claim_type"],
             "Is Cancellation": bool(r["is_cancellation"]),
-            "Merged Pair": merged,
             "Expected Amount": expected_amt,
             "Submitted Amount": submitted_amt,
             "Payment Request ID": submitted.get("payment_request_id", "") if submitted else "",
@@ -140,7 +129,6 @@ def main() -> int:
     n_missing = (rep["Match"] == "MISSING").sum()
     n_mismatch = (rep["Match"] == "AMOUNT_MISMATCH").sum()
     n_cancel = rep["Is Cancellation"].sum()
-    n_merged = rep["Merged Pair"].sum()
 
     lines = [
         "# NDIS Claim Submission — Final Summary",
@@ -152,17 +140,11 @@ def main() -> int:
         f"- **Missing**: {n_missing}",
         f"- **Amount mismatches**: {n_mismatch}",
         f"- **Cancellation rows**: {n_cancel}",
-        f"- **Merged pairs**: {n_merged}",
         "",
         "## Cancellations",
         "",
     ]
     for _, r in rep[rep["Is Cancellation"]].iterrows():
-        lines.append(f"- {r['Invoice Number']} | {r['Service Date']} | "
-                     f"${r['Expected Amount']} | payment_request_id: "
-                     f"`{r['Payment Request ID']}`")
-    lines += ["", "## Merged pair", ""]
-    for _, r in rep[rep["Merged Pair"]].iterrows():
         lines.append(f"- {r['Invoice Number']} | {r['Service Date']} | "
                      f"${r['Expected Amount']} | payment_request_id: "
                      f"`{r['Payment Request ID']}`")

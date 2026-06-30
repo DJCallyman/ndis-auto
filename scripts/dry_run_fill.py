@@ -10,9 +10,8 @@ With `--submit`, clicks Next, then the declaration checkbox, then Submit.
 This is the Phase 5 path and is gated on user sign-off.
 
 Usage:
-    python scripts/dry_run_fill.py --row INV-000347811
-    python scripts/dry_run_fill.py --row INV11P-013404
-    python scripts/dry_run_fill.py --row INV-000367388/INV-000368333 --submit
+    python scripts/dry_run_fill.py --row <INVOICE_NUMBER>
+    python scripts/dry_run_fill.py --row <INVOICE_NUMBER> --submit
 """
 from __future__ import annotations
 
@@ -43,8 +42,7 @@ MYPLACE_URL = "https://myplace.ndis.gov.au/"
 def parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="Dry-run form fill for a single row.")
     ap.add_argument("--row", required=True,
-                    help="Invoice Number (e.g. INV-000347811 or the merged 'INV-000367388/INV-000368333') "
-                         "to fill from the claims CSV.")
+                    help="Invoice Number to fill from the claims CSV.")
     ap.add_argument("--submit", action="store_true",
                     help="Click through Next + declaration + Submit (Phase 5 only).")
     return ap.parse_args()

@@ -8,7 +8,7 @@ submissions. Stops on first error.
 After this gate, wait 24 hours, then proceed to bulk.
 
 Usage:
-    python scripts/submit_batch.py --rows INV11P-016036,INV11P-016921,INV11P-017300
+    python scripts/submit_batch.py --rows <INV1>,<INV2>,<INV3>
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 from auth.login import wait_for_myplace  # noqa: E402
 from scripts.submit_one import find_row, load_state, save_state  # noqa: E402
-from scripts.submit_one import clean_original_row_ids, submit_one_in_session  # noqa: E402
+from scripts.submit_one import submit_one_in_session  # noqa: E402
 
 OUT_DIR = PROJECT_ROOT / "screenshots" / "phase5"
 CLAIMS_CSV = PROJECT_ROOT / "output" / "claims_to_submit.csv"
@@ -94,15 +94,9 @@ def main() -> int:
                     "description": f"{row['Service Type']} - {row['practitioner']}",
                     "claim_type": row["claim_type"],
                     "is_cancellation": bool(row["is_cancellation"]),
-                    "merged_pair": bool(row["merged_pair"]),
-                    "original_row_ids": clean_original_row_ids(row.get("original_row_ids")),
                     "payment_request_id": pid,
                     "confirmation_url": page.url,
                 }
-                for orig in clean_original_row_ids(row.get("original_row_ids")).split(","):
-                    orig = orig.strip()
-                    if orig and orig not in state:
-                        state[orig] = state[inv]
                 save_state(state)
 
                 # Delay (skip after the last submission)

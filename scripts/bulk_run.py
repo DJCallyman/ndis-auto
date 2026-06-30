@@ -3,7 +3,7 @@
 
 Reads `state/submissions.json` for idempotency, then iterates
 `output/claims_to_submit.csv` in date order. Per row:
-  - Skip if invoice (or any of its original_row_ids) is already in state.
+  - Skip if invoice is already in state.
   - Navigate to Add my payment request.
   - fill_form + Next + Next + declaration + Submit.
   - Capture payment-request ID.
@@ -42,7 +42,6 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from auth.login import wait_for_myplace  # noqa: E402
 from auth.fill_form import fill_form, navigate_to_add_payment_request  # noqa: E402
 from scripts.submit_one import (  # noqa: E402
-    clean_original_row_ids,
     load_state,
     save_state,
     submit_one_in_session,
@@ -79,16 +78,8 @@ def parse_args() -> argparse.Namespace:
 
 
 def filter_remaining(df: pd.DataFrame, state: dict) -> pd.DataFrame:
-    """Drop rows whose invoice OR any of original_row_ids is already in state."""
-    def is_done(row):
-        if row["Invoice Number"] in state:
-            return True
-        for orig in clean_original_row_ids(row.get("original_row_ids")).split(","):
-            orig = orig.strip()
-            if orig and orig in state:
-                return True
-        return False
-    return df[~df.apply(is_done, axis=1)].reset_index(drop=True)
+    """Drop rows whose invoice is already in state."""
+    return df[~df["Invoice Number"].isin(state)].reset_index(drop=True)
 
 
 def main() -> int:
@@ -146,15 +137,9 @@ def main() -> int:
                             "description": f"{row['Service Type']} - {row['practitioner']}",
                             "claim_type": row["claim_type"],
                             "is_cancellation": bool(row["is_cancellation"]),
-                            "merged_pair": bool(row["merged_pair"]),
-                            "original_row_ids": clean_original_row_ids(row.get("original_row_ids")),
                             "payment_request_id": pid,
                             "confirmation_url": page.url,
                         }
-                        for orig in clean_original_row_ids(row.get("original_row_ids")).split(","):
-                            orig = orig.strip()
-                            if orig and orig not in state:
-                                state[orig] = state[inv]
                         save_state(state)
                         print(f"  ✓ payment_request_id: {pid}")
                 except PWTimeout as e:
