@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Virtual env (do not commit; recreate with `python3 -m venv .venv`)
+.venv/
+venv/
+env/
+
+# Environment variables / secrets
+.env
+.env.local
+
+# Runtime state — never commit (idempotency ledger + screenshots + logs)
+state/
+screenshots/
+logs/
+auth/.cache/
+
+# Playwright codegen dump — contains hardcoded myID email, regenerate on demand
+output/recorded_actions.py
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Distribution / build
+dist/
+build/
+*.egg-info/
+
+# Real invoice data — never commit (contains provider/practitioner details
+# tied to a specific NDIS participant). Use examples/sample_invoices.csv
+# for testing.
+*.csv
+!examples/*.csv
+!examples/**/*.csv

@@ -1,0 +1,24 @@
+# SAMPLE DATA — DO NOT USE FOR REAL CLAIMS
+# This file demonstrates the expected CSV format for scripts/preflight.py.
+# All provider names, practitioner names, invoice numbers, and amounts are
+# synthetic. Replace with your own data before running preflight.
+#
+# Required columns (in order):
+#   Session Date, Service Type, Provider, Practitioner, Invoice Number,
+#   Service Code, Amount (AUD), Invoice Date, Payment/Receipt Date,
+#   Status, Cancellation?, Source File
+#
+# Notes:
+# - Session Date must be within the NDIS 2-year window from today.
+# - Cancellation? = "YES" marks a cancellation row (claim_type becomes
+#   "Cancellation Charges" in the output).
+# - Provider names must match the mapping in scripts/preflight.py
+#   (map_provider function). Edit that function to add your own providers.
+Session Date,Service Type,Provider,Practitioner,Invoice Number,Service Code,Amount (AUD),Invoice Date,Payment/Receipt Date,Status,Cancellation?,Source File
+2026-01-15,Physiotherapy,Sample Provider A,Sample Practitioner One,SAMPLE-001,15_055_0128_1_3,$61.00,2026-01-15,15/01/2026 16:00 AEDT,Paid,No,SRC
+2026-01-22,Physiotherapy,Sample Provider A,Sample Practitioner One,SAMPLE-002,15_055_0128_1_3,$61.00,2026-01-22,22/01/2026 16:00 AEDT,Paid,No,SRC
+2026-01-29,Physiotherapy,Sample Provider A,Sample Practitioner One,SAMPLE-003,15_055_0128_1_3,$61.00,2026-01-29,29/01/2026 16:00 AEDT,Paid,YES,SRC
+2026-02-05,Occupational Therapy,Sample Provider B,Sample Practitioner Two,SAMPLE-004,,$193.99,2026-02-05,06/02/2026 10:00 AEDT,Paid,No,SRC
+2026-02-12,Occupational Therapy,Sample Provider B,Sample Practitioner Two,SAMPLE-005,,$290.99,2026-02-12,13/02/2026 10:00 AEDT,Paid,No,SRC
+2026-02-19,Speech Pathology,Sample Provider B,Sample Practitioner Three,SAMPLE-006,,$290.99,2026-02-19,20/02/2026 14:00 AEDT,Paid,No,SRC
+2026-02-26,Speech Pathology,Sample Provider B,Sample Practitioner Three,SAMPLE-007,,$290.99,2026-02-26,27/02/2026 14:00 AEDT,Paid,No,SRC
